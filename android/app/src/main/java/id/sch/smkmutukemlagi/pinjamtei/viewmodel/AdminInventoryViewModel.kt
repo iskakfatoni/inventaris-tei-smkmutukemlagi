@@ -3,6 +3,9 @@ package id.sch.smkmutukemlagi.pinjamtei.viewmodel
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import id.sch.smkmutukemlagi.pinjamtei.BuildConfig
+import id.sch.smkmutukemlagi.pinjamtei.data.AppUpdateManager
+import id.sch.smkmutukemlagi.pinjamtei.data.UpdateInfo
 import id.sch.smkmutukemlagi.pinjamtei.data.model.InventoryItem
 import id.sch.smkmutukemlagi.pinjamtei.data.model.User
 import id.sch.smkmutukemlagi.pinjamtei.data.repository.AuthRepository
@@ -38,6 +41,18 @@ class AdminInventoryViewModel(
 
     private val _successMessage = MutableStateFlow<String?>(null)
     val successMessage: StateFlow<String?> = _successMessage.asStateFlow()
+
+    private val _updateInfo = MutableStateFlow<UpdateInfo?>(null)
+    val updateInfo: StateFlow<UpdateInfo?> = _updateInfo.asStateFlow()
+
+    private val _isCheckingUpdate = MutableStateFlow(false)
+    val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
+
+    private val _isDownloadingUpdate = MutableStateFlow(false)
+    val isDownloadingUpdate: StateFlow<Boolean> = _isDownloadingUpdate.asStateFlow()
+
+    private val _updateStatusMessage = MutableStateFlow<String?>(null)
+    val updateStatusMessage: StateFlow<String?> = _updateStatusMessage.asStateFlow()
 
     // Daftar terfilter secara reaktif
     val filteredItems: StateFlow<List<InventoryItem>> = combine(
@@ -200,5 +215,51 @@ class AdminInventoryViewModel(
     fun clearMessages() {
         _errorMessage.value = null
         _successMessage.value = null
+    }
+
+    fun checkForUpdates(context: Context, manual: Boolean = false) {
+        if (_isCheckingUpdate.value || _isDownloadingUpdate.value) return
+        viewModelScope.launch {
+            _isCheckingUpdate.value = true
+            val info = AppUpdateManager(context.applicationContext).checkForUpdates()
+            _isCheckingUpdate.value = false
+
+            if (info.isUpdateAvailable) {
+                _updateStatusMessage.value = null
+                _updateInfo.value = info
+            } else if (manual) {
+                if (info.latestVersionName.isNotBlank()) {
+                    _successMessage.value = "Aplikasi sudah versi terbaru (v${BuildConfig.VERSION_NAME})."
+                } else {
+                    _errorMessage.value = "Belum ada rilis tersedia di GitHub atau koneksi bermasalah."
+                }
+            }
+        }
+    }
+
+    fun installUpdate(context: Context) {
+        val info = _updateInfo.value ?: return
+        if (_isDownloadingUpdate.value) return
+        viewModelScope.launch {
+            _isDownloadingUpdate.value = true
+            _updateStatusMessage.value = "Menyiapkan unduhan dari GitHub..."
+            val success = AppUpdateManager(context.applicationContext).downloadAndInstallApk(
+                urlStr = info.downloadUrl,
+                expectedSha256 = info.sha256,
+                onProgress = { msg -> _updateStatusMessage.value = msg }
+            )
+            _isDownloadingUpdate.value = false
+            if (success) {
+                _updateInfo.value = null
+                _updateStatusMessage.value = null
+            }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        if (!_isDownloadingUpdate.value) {
+            _updateInfo.value = null
+            _updateStatusMessage.value = null
+        }
     }
 }

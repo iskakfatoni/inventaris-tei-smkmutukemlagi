@@ -106,17 +106,32 @@ fun InventoryListScreen(
                             }
                         }
 
-                        // Tombol Logout
-                        FilledTonalIconButton(
-                            onClick = {
-                                viewModel.logout(context, onLogoutClick)
-                            },
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = DarkCard,
-                                contentColor = ColorDanger
-                            )
-                        ) {
-                            Icon(Icons.Default.Logout, contentDescription = "Keluar")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            // Tombol Cek Update OTA (GitHub Releases)
+                            FilledTonalIconButton(
+                                onClick = {
+                                    viewModel.checkForUpdates(context, manual = true)
+                                },
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = DarkCard,
+                                    contentColor = CyanPrimary
+                                )
+                            ) {
+                                Icon(Icons.Default.SystemUpdate, contentDescription = "Cek Update")
+                            }
+
+                            // Tombol Logout
+                            FilledTonalIconButton(
+                                onClick = {
+                                    viewModel.logout(context, onLogoutClick)
+                                },
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = DarkCard,
+                                    contentColor = ColorDanger
+                                )
+                            ) {
+                                Icon(Icons.Default.Logout, contentDescription = "Keluar")
+                            }
                         }
                     }
 

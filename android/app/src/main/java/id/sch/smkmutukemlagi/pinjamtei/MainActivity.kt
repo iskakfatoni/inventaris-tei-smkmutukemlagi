@@ -14,6 +14,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import id.sch.smkmutukemlagi.pinjamtei.ui.components.UpdateDialog
 import id.sch.smkmutukemlagi.pinjamtei.ui.screens.AddEditItemScreen
 import id.sch.smkmutukemlagi.pinjamtei.ui.screens.InventoryListScreen
 import id.sch.smkmutukemlagi.pinjamtei.ui.screens.LoginScreen
@@ -39,6 +40,23 @@ class MainActivity : ComponentActivity() {
                 ) {
                     val navController = rememberNavController()
                     val currentUser by adminViewModel.currentUser.collectAsState()
+                    val updateInfo by adminViewModel.updateInfo.collectAsState()
+                    val isDownloadingUpdate by adminViewModel.isDownloadingUpdate.collectAsState()
+                    val updateStatusMessage by adminViewModel.updateStatusMessage.collectAsState()
+
+                    LaunchedEffect(Unit) {
+                        adminViewModel.checkForUpdates(this@MainActivity, manual = false)
+                    }
+
+                    if (updateInfo?.isUpdateAvailable == true) {
+                        UpdateDialog(
+                            updateInfo = updateInfo!!,
+                            isDownloading = isDownloadingUpdate,
+                            statusMessage = updateStatusMessage,
+                            onInstallUpdate = { adminViewModel.installUpdate(this@MainActivity) },
+                            onDismiss = { adminViewModel.dismissUpdateDialog() }
+                        )
+                    }
 
                     val startDestination = if (currentUser != null) "inventory_list" else "login"
 
