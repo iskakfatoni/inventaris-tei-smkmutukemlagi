@@ -83,6 +83,13 @@ class AdminInventoryViewModel(
                 _currentUser.value = user
                 _successMessage.value = "Selamat datang, ${user.name}! (${user.roleTitle})"
                 listenToInventory()
+                firestoreRepo.addActivityLog(
+                    action = "LOGIN",
+                    category = "Akun",
+                    description = "Masuk ke aplikasi Android (${user.roleTitle})",
+                    user = user,
+                    tahunAjaran = activeTahunAjaran.value
+                )
                 onSuccess()
             }.onFailure { err ->
                 _errorMessage.value = err.message ?: "Gagal masuk ke sistem."
@@ -91,6 +98,18 @@ class AdminInventoryViewModel(
     }
 
     fun logout(context: Context, onLoggedOut: () -> Unit) {
+        val actor = _currentUser.value
+        if (actor != null) {
+            viewModelScope.launch {
+                firestoreRepo.addActivityLog(
+                    action = "LOGOUT",
+                    category = "Akun",
+                    description = "Keluar dari aplikasi Android",
+                    user = actor,
+                    tahunAjaran = activeTahunAjaran.value
+                )
+            }
+        }
         authRepo.logout(context)
         _currentUser.value = null
         _items.value = emptyList()
@@ -126,6 +145,21 @@ class AdminInventoryViewModel(
 
             result.onSuccess {
                 _successMessage.value = if (isEdit) "Barang '${item.namaBarang}' berhasil diperbarui!" else "Barang baru '${item.namaBarang}' berhasil disimpan!"
+                firestoreRepo.addActivityLog(
+                    action = if (isEdit) "EDIT_BARANG" else "TAMBAH_BARANG",
+                    category = if (isEdit) "Perubahan Data Barang" else "Penambahan Alat & Bahan",
+                    description = if (isEdit) {
+                        "Memperbarui data \"${item.namaBarang}\" (${item.kodeBarang}) — jumlah: ${item.jumlah} ${item.satuan}, kondisi: ${item.kondisi}"
+                    } else {
+                        "Menambahkan alat/bahan \"${item.namaBarang}\" (${item.kodeBarang}) sebanyak ${item.jumlah} ${item.satuan} di ${item.lokasiRak}"
+                    },
+                    user = _currentUser.value,
+                    itemName = item.namaBarang,
+                    itemCode = item.kodeBarang,
+                    itemQty = item.jumlah,
+                    itemUnit = item.satuan,
+                    tahunAjaran = item.tahunAjaran.ifBlank { activeTahunAjaran.value }
+                )
                 onSuccess()
             }.onFailure { err ->
                 _errorMessage.value = "Gagal menyimpan barang: ${err.message}"
@@ -134,6 +168,7 @@ class AdminInventoryViewModel(
     }
 
     fun deleteItem(itemId: String) {
+        val targetItem = getItemById(itemId)
         viewModelScope.launch {
             _isLoading.value = true
             val result = firestoreRepo.deleteItem(itemId)
@@ -141,6 +176,17 @@ class AdminInventoryViewModel(
 
             result.onSuccess {
                 _successMessage.value = "Barang berhasil dihapus dari master inventaris."
+                firestoreRepo.addActivityLog(
+                    action = "HAPUS_BARANG",
+                    category = "Perubahan Data Barang",
+                    description = "Menghapus barang \"${targetItem?.namaBarang ?: itemId}\" (${targetItem?.kodeBarang ?: "-"}) dari Master Inventaris",
+                    user = _currentUser.value,
+                    itemName = targetItem?.namaBarang ?: "",
+                    itemCode = targetItem?.kodeBarang ?: "",
+                    itemQty = targetItem?.jumlah,
+                    itemUnit = targetItem?.satuan ?: "",
+                    tahunAjaran = targetItem?.tahunAjaran?.ifBlank { activeTahunAjaran.value } ?: activeTahunAjaran.value
+                )
             }.onFailure { err ->
                 _errorMessage.value = "Gagal menghapus barang: ${err.message}"
             }

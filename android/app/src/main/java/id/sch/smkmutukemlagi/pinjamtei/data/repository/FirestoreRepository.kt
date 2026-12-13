@@ -3,10 +3,14 @@ package id.sch.smkmutukemlagi.pinjamtei.data.repository
 import com.google.firebase.firestore.FirebaseFirestore
 import id.sch.smkmutukemlagi.pinjamtei.data.model.InventoryItem
 import id.sch.smkmutukemlagi.pinjamtei.data.model.Loan
+import id.sch.smkmutukemlagi.pinjamtei.data.model.User
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class FirestoreRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
@@ -139,6 +143,44 @@ class FirestoreRepository(
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    // Catat Log Aktifitas Pengguna ke Firestore (untuk Audit Kaprodi / Kajur)
+    suspend fun addActivityLog(
+        action: String,
+        category: String,
+        description: String,
+        user: User?,
+        fallbackActorName: String = "Petugas Android",
+        itemName: String = "",
+        itemCode: String = "",
+        itemQty: Int? = null,
+        itemUnit: String = "",
+        tahunAjaran: String = "2026/2027"
+    ) {
+        try {
+            val isoNow = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.getDefault()).format(Date())
+            val entry = hashMapOf<String, Any?>(
+                "action" to action,
+                "category" to category,
+                "description" to description,
+                "itemName" to itemName,
+                "itemCode" to itemCode,
+                "itemQty" to itemQty,
+                "itemUnit" to itemUnit,
+                "userId" to (user?.id ?: ""),
+                "userName" to (user?.name?.ifBlank { fallbackActorName } ?: fallbackActorName),
+                "userEmail" to (user?.email ?: user?.username ?: ""),
+                "userRole" to (user?.role ?: "toolman"),
+                "userRoleTitle" to (user?.roleTitle?.ifBlank { user.role } ?: "Petugas"),
+                "platform" to "Android",
+                "tahunAjaran" to tahunAjaran,
+                "createdAt" to isoNow
+            )
+            firestore.collection("activity_logs").add(entry).await()
+        } catch (_: Exception) {
+            // Jangan gagalkan operasi utama jika pencatatan log gagal
         }
     }
 }

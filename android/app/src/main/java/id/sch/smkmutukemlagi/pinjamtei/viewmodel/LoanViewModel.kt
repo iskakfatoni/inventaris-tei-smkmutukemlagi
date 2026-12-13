@@ -124,6 +124,18 @@ class LoanViewModel(
 
             val result = repository.addLoan(newLoan)
             if (result.isSuccess) {
+                repository.addActivityLog(
+                    action = "PINJAM_ALAT",
+                    category = "Peminjaman Alat",
+                    description = "Mencatat peminjaman $jumlah ${item.satuan} \"${item.namaBarang}\" oleh ${namaSiswa.trim()} (${kelas.trim()})",
+                    user = null,
+                    fallbackActorName = petugas.ifBlank { "Toolman" },
+                    itemName = item.namaBarang,
+                    itemCode = item.kodeBarang,
+                    itemQty = jumlah,
+                    itemUnit = item.satuan,
+                    tahunAjaran = _activeYear.value
+                )
                 onSuccess()
             } else {
                 onError(result.exceptionOrNull()?.message ?: "Gagal mencatat peminjaman")
@@ -155,6 +167,16 @@ class LoanViewModel(
             )
 
             if (result.isSuccess) {
+                repository.addActivityLog(
+                    action = "KEMBALIKAN_ALAT",
+                    category = "Peminjaman Alat",
+                    description = "Memverifikasi pengembalian \"${loan.namaBarang}\" dari ${loan.namaSiswa} (Kondisi: $kondisiKembali)",
+                    user = null,
+                    fallbackActorName = petugasKembali.ifBlank { "Toolman" },
+                    itemName = loan.namaBarang,
+                    itemCode = loan.kodeBarang,
+                    tahunAjaran = _activeYear.value
+                )
                 onSuccess()
             } else {
                 onError(result.exceptionOrNull()?.message ?: "Gagal memproses pengembalian")

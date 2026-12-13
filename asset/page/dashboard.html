@@ -139,6 +139,10 @@
             <span class="nav-label">Usulan & Approval</span>
             <span class="badge badge-condition-rusak_ringan" id="nav-pending-badge" style="display:none; margin-left: auto; font-size: 0.65rem; padding: 2px 6px;">1</span>
           </button>
+          <button class="nav-item" id="nav-activity-logs" data-view="activity-logs" title="Log Aktifitas Semua Pengguna (Khusus Kaprodi / Kajur)" style="display: none;">
+            <i class="ph-bold ph-clock-counter-clockwise"></i>
+            <span class="nav-label">Log Aktifitas</span>
+          </button>
         </nav>
 
         <div class="sidebar-footer">
@@ -460,6 +464,60 @@
           <!-- 2. Tampilan Kartu Khusus Mobile / Ponsel (<= 768px) -->
           <div class="loans-mobile-cards-wrap" id="list-loans-mobile">
             <!-- Rendered via JS from Cloud Firestore as mobile cards -->
+          </div>
+        </section>
+
+        <!-- ================= VIEW 5: LOG AKTIFITAS PENGGUNA (KHUSUS KAPRODI / KAJUR) ================= -->
+        <section id="view-activity-logs" class="content-view">
+          <div class="page-title-bar">
+            <div>
+              <h2>Log Aktifitas Pengguna</h2>
+              <p class="subtitle">Catatan audit seluruh aktifitas pengguna (terutama penambahan alat & bahan, perubahan data, peminjaman, dan usulan) — Khusus Kepala Jurusan / Kaprodi</p>
+            </div>
+          </div>
+
+          <!-- Filter & Search Toolbar Log Aktifitas -->
+          <div class="toolbar-card">
+            <div class="search-box">
+              <i class="ph-bold ph-magnifying-glass"></i>
+              <input type="text" id="activity-search-input" placeholder="Cari nama pengguna, alat/bahan, kode barang, atau detail aktifitas...">
+            </div>
+            <div class="filter-group">
+              <select id="filter-activity-category" class="filter-select">
+                <option value="all">Semua Kategori</option>
+                <option value="Penambahan Alat & Bahan">Penambahan Alat &amp; Bahan</option>
+                <option value="Perubahan Data Barang">Perubahan / Hapus Barang</option>
+                <option value="Peminjaman Alat">Peminjaman &amp; Pengembalian</option>
+                <option value="Usulan Barang">Usulan Barang</option>
+                <option value="Tahun Ajaran">Tahun Ajaran &amp; Migrasi</option>
+                <option value="Akun">Akun &amp; Keamanan</option>
+              </select>
+              <select id="filter-activity-role" class="filter-select">
+                <option value="all">Semua Peran</option>
+                <option value="kajur">Kepala Jurusan / Kaprodi</option>
+                <option value="toolman">Toolman</option>
+                <option value="guru">Guru</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="table-card">
+            <div class="table-responsive">
+              <table class="custom-table" id="table-activity-logs">
+                <thead>
+                  <tr>
+                    <th style="width: 155px;">Waktu</th>
+                    <th style="width: 185px;">Pengguna</th>
+                    <th style="width: 175px;">Kategori</th>
+                    <th>Detail Aktifitas</th>
+                    <th style="width: 90px;" class="text-center">Sumber</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <!-- Rendered via JS from Cloud Firestore -->
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
 
@@ -904,6 +962,12 @@
                 <td><span class="text-rose font-bold">❌ Dilarang</span></td>
                 <td><span class="text-cyan font-bold">✅ Wewenang Utama</span></td>
                 <td><span class="text-success font-bold">🔍 Audit Log Lengkap</span></td>
+              </tr>
+              <tr>
+                <td>Log Aktifitas Semua Pengguna</td>
+                <td><span class="text-rose font-bold">❌ Tidak Terlihat</span></td>
+                <td><span class="text-rose font-bold">❌ Tidak Terlihat</span></td>
+                <td><span class="text-success font-bold">✅ Akses Penuh</span></td>
               </tr>
             </tbody>
           </table>

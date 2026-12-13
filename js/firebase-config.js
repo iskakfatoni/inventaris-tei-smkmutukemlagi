@@ -20,6 +20,7 @@ class FirebaseInventoryStore {
     this.inventory = [];
     this.proposals = [];
     this.loans = [];
+    this.activityLogs = [];
     this.users = [];
     this.tahunAjaranList = [];
     this.activeTahunAjaran = '2026/2027';
@@ -114,7 +115,20 @@ class FirebaseInventoryStore {
         console.warn("Firestore peminjaman_alat listener:", err.message);
       });
 
-      // 5. Realtime listener untuk koleksi users
+      // 5. Realtime listener untuk koleksi activity_logs
+      const logCol = collection(this.db, "activity_logs");
+      onSnapshot(logCol, (snapshot) => {
+        this.activityLogs = snapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data()
+        }));
+        this.activityLogs.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+        this.notifyListeners();
+      }, (err) => {
+        console.warn("Firestore activity_logs listener:", err.message);
+      });
+
+      // 6. Realtime listener untuk koleksi users
       const usersCol = collection(this.db, "users");
       onSnapshot(usersCol, async (snapshot) => {
         if (!snapshot.empty) {
@@ -743,6 +757,51 @@ class FirebaseInventoryStore {
     } else {
       this.loans = this.loans.filter(l => l.id !== loanId);
       this.notifyListeners();
+    }
+  }
+
+  // --- LOG AKTIFITAS PENGGUNA (KHUSUS KAJUR / KAPRODI) ---
+  getActivityLogs(filterTA = null) {
+    if (!filterTA || filterTA === 'all') {
+      return this.activityLogs;
+    }
+    return this.activityLogs.filter(log => !log.tahunAjaran || log.tahunAjaran === filterTA);
+  }
+
+  async addActivityLog(logData) {
+    const entry = {
+      action: logData.action || 'AKTIFITAS',
+      category: logData.category || 'Umum',
+      description: logData.description || '-',
+      itemName: logData.itemName || '',
+      itemCode: logData.itemCode || '',
+      itemQty: logData.itemQty !== undefined ? logData.itemQty : null,
+      itemUnit: logData.itemUnit || '',
+      userId: logData.userId || '',
+      userName: logData.userName || 'Sistem',
+      userEmail: logData.userEmail || '',
+      userRole: logData.userRole || 'guest',
+      userRoleTitle: logData.userRoleTitle || 'Pengguna',
+      platform: logData.platform || 'Web',
+      tahunAjaran: logData.tahunAjaran || this.activeTahunAjaran || '2026/2027',
+      createdAt: logData.createdAt || new Date().toISOString()
+    };
+
+    try {
+      if (this.db) {
+        const { collection, addDoc } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
+        const docRef = await addDoc(collection(this.db, "activity_logs"), entry);
+        entry.id = docRef.id;
+        return entry;
+      } else {
+        entry.id = 'log-' + Date.now();
+        this.activityLogs.unshift(entry);
+        this.notifyListeners();
+        return entry;
+      }
+    } catch (e) {
+      console.warn("Gagal mencatat log aktifitas:", e.message);
+      return null;
     }
   }
 

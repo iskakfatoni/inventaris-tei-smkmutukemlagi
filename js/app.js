@@ -251,6 +251,7 @@ function initAuthLanding() {
         sessionStorage.setItem('INVENTARIS_LOGGED_USER_DATA', JSON.stringify(targetUser));
 
         showToast(`${APP_TEXT.login.welcomePrefix}, ${targetUser.name}! (${targetUser.roleTitle})`, 'success');
+        await recordActivityLog('LOGIN', 'Akun', `Masuk ke sistem (${targetUser.roleTitle})`, { overrideUser: targetUser });
         setTimeout(() => {
           if (targetUser.role === 'guest') {
             window.location.href = 'asset/page/guest.html';
@@ -280,6 +281,7 @@ function initDashboardLogout() {
   if (btnLogout) {
     btnLogout.addEventListener('click', async () => {
       if (confirm(APP_TEXT.login.logoutConfirm)) {
+        await recordActivityLog('LOGOUT', 'Akun', 'Keluar dari sistem');
         if (window.db && typeof window.db.logoutFirebaseAuth === 'function') {
           await window.db.logoutFirebaseAuth();
         }
@@ -330,6 +332,7 @@ function initTahunAjaranManager() {
 
       try {
         await window.db.addTahunAjaran(inputName, true);
+        await recordActivityLog('TAMBAH_TAHUN_AJARAN', 'Tahun Ajaran', `Menambahkan Tahun Ajaran baru "${inputName}"`, { tahunAjaran: inputName });
         showToast(`Tahun Ajaran baru "${inputName}" berhasil ditambahkan & dijadikan aktif!`, 'success');
         document.getElementById('input-new-ta-name').value = '';
         renderTahunAjaranDropdowns();
@@ -356,6 +359,7 @@ function initTahunAjaranManager() {
       if (confirm(`Apakah Anda yakin ingin menduplikasi seluruh data inventaris dari TA ${sourceYear} ke TA ${targetYear}?`)) {
         try {
           const totalMigrated = await window.db.migrateDataToNewYear(sourceYear, targetYear, currentUser.name);
+          await recordActivityLog('MIGRASI_DATA', 'Tahun Ajaran', `Memigrasikan ${totalMigrated} data barang dari TA ${sourceYear} ke TA ${targetYear}`, { tahunAjaran: targetYear });
           showToast(`Sukses! Sebanyak ${totalMigrated} data barang berhasil dimigrasikan ke TA ${targetYear}!`, 'success');
           closeModal('modal-ta-manager');
           renderTahunAjaranDropdowns();
@@ -461,6 +465,12 @@ function initExcelImportAndExport() {
 
         try {
           const totalImported = await window.db.importExcelData(parsedExcelItems, mode, activeTA);
+          await recordActivityLog(
+            'IMPORT_EXCEL',
+            'Penambahan Alat & Bahan',
+            `Mengimpor ${totalImported} data alat/bahan dari Excel (mode: ${mode === 'replace' ? 'Ganti Semua' : 'Tambah'}) ke TA ${activeTA}`,
+            { itemQty: totalImported, itemUnit: 'Item', tahunAjaran: activeTA }
+          );
           showToast(`Berhasil meng-import ${totalImported} barang ke TA ${activeTA}!`, 'success');
           closeModal('modal-import-excel');
           refreshAll();
@@ -676,6 +686,19 @@ function updateRoleUI() {
   if (tag) tag.textContent = currentUser.roleTitle;
 
   const isToolmanOrKajur = currentUser.role === 'toolman' || currentUser.role === 'kajur';
+  const isKajur = currentUser.role === 'kajur';
+
+  // Tampilkan menu Log Aktifitas HANYA untuk Kepala Jurusan / Kaprodi (sembunyi di akun bawahnya)
+  const navActivityLogs = document.getElementById('nav-activity-logs');
+  if (navActivityLogs) {
+    navActivityLogs.style.display = isKajur ? 'flex' : 'none';
+  }
+  if (!isKajur) {
+    const activityView = document.getElementById('view-activity-logs');
+    if (activityView && activityView.classList.contains('active')) {
+      switchView('inventory');
+    }
+  }
 
   // Sembunyikan tombol kelola TA untuk Guru
   const btnTAManager = document.getElementById('btn-open-ta-manager');
@@ -774,6 +797,10 @@ function initNavigation() {
 }
 
 window.switchView = function(viewId) {
+  if (viewId === 'activity-logs' && (!currentUser || currentUser.role !== 'kajur')) {
+    viewId = 'inventory';
+  }
+
   document.querySelectorAll('.nav-item').forEach(btn => {
     if (btn.getAttribute('data-view') === viewId) {
       btn.classList.add('active');
@@ -818,6 +845,9 @@ function refreshAll() {
   renderRekapitulasi();
   renderLoansTable();
   renderProposalsTable();
+  if (currentUser && currentUser.role === 'kajur') {
+    renderActivityLogsTable();
+  }
 }
 
 // Render Tabel Inventaris (Sheet 1 Excel)
@@ -1129,9 +1159,21 @@ function initForms() {
 
       if (editId) {
         await window.db.updateItem(editId, payload);
+        await recordActivityLog(
+          'EDIT_BARANG',
+          'Perubahan Data Barang',
+          `Memperbarui data "${payload.namaBarang}" (${payload.kodeBarang}) — jumlah: ${payload.jumlah} ${payload.satuan}, kondisi: ${payload.kondisi}`,
+          { itemName: payload.namaBarang, itemCode: payload.kodeBarang, itemQty: payload.jumlah, itemUnit: payload.satuan }
+        );
         showToast(`Data "${payload.namaBarang}" berhasil diperbarui!`, 'success');
       } else {
         await window.db.addItem(payload);
+        await recordActivityLog(
+          'TAMBAH_BARANG',
+          'Penambahan Alat & Bahan',
+          `Menambahkan alat/bahan "${payload.namaBarang}" (${payload.kodeBarang}) sebanyak ${payload.jumlah} ${payload.satuan} di ${payload.lokasiRak}`,
+          { itemName: payload.namaBarang, itemCode: payload.kodeBarang, itemQty: payload.jumlah, itemUnit: payload.satuan }
+        );
         showToast(`Barang baru "${payload.namaBarang}" berhasil ditambahkan!`, 'success');
       }
 
@@ -1163,6 +1205,12 @@ function initForms() {
       };
 
       await window.db.addProposal(payload);
+      await recordActivityLog(
+        'AJUKAN_USULAN',
+        'Usulan Barang',
+        `Mengajukan usulan pengadaan "${payload.namaBarang}" (${payload.jumlah} ${payload.satuan})`,
+        { itemName: payload.namaBarang, itemCode: payload.kodeBarang, itemQty: payload.jumlah, itemUnit: payload.satuan }
+      );
       showToast(`Usulan "${payload.namaBarang}" berhasil dikirim ke Toolman!`, 'success');
       closeModal('modal-proposal');
       switchView('proposals');
@@ -1178,6 +1226,12 @@ function initForms() {
       if (activeReviewPropId) {
         const result = await window.db.approveProposal(activeReviewPropId, notes);
         if (result) {
+          await recordActivityLog(
+            'SETUJUI_USULAN',
+            'Penambahan Alat & Bahan',
+            `Menyetujui usulan "${result.namaBarang}" (${result.jumlah || 1} ${result.satuan || 'Unit'}) dan menambahkannya ke Master Inventaris`,
+            { itemName: result.namaBarang, itemCode: result.kodeBarang, itemQty: parseInt(result.jumlah) || 1, itemUnit: result.satuan || 'Unit' }
+          );
           showToast(`Usulan "${result.namaBarang}" DISETUJUI Toolman & otomatis masuk ke Master Database!`, 'success');
         }
         closeModal('modal-review-proposal');
@@ -1198,6 +1252,12 @@ function initForms() {
       if (activeReviewPropId) {
         const result = await window.db.rejectProposal(activeReviewPropId, notes);
         if (result) {
+          await recordActivityLog(
+            'TOLAK_USULAN',
+            'Usulan Barang',
+            `Menolak usulan "${result.namaBarang}" dengan catatan: ${notes}`,
+            { itemName: result.namaBarang, itemCode: result.kodeBarang }
+          );
           showToast(`Usulan "${result.namaBarang}" DITOLAK oleh Toolman. Log tercatat untuk Kajur.`, 'info');
         }
         closeModal('modal-review-proposal');
@@ -1237,6 +1297,7 @@ function initForms() {
 
       try {
         await window.db.changePassword(currentUser.email || currentUser.username, oldPass, newPass);
+        await recordActivityLog('GANTI_PASSWORD', 'Akun', `Memperbarui password akun ${currentUser.name}`);
         showToast(`Password akun ${currentUser.name} berhasil diperbarui!`, 'success');
         closeModal('modal-change-password');
       } catch (err) {
@@ -1316,6 +1377,12 @@ window.deleteItem = function(id) {
   const item = window.db.getById(id);
   if (item && confirm(`Hapus "${item.namaBarang}" dari master database?`)) {
     window.db.deleteItem(id);
+    recordActivityLog(
+      'HAPUS_BARANG',
+      'Perubahan Data Barang',
+      `Menghapus barang "${item.namaBarang}" (${item.kodeBarang}) dari Master Inventaris`,
+      { itemName: item.namaBarang, itemCode: item.kodeBarang, itemQty: item.jumlah, itemUnit: item.satuan }
+    );
     showToast(`Barang "${item.namaBarang}" telah dihapus oleh ${currentUser.name}`, 'info');
     refreshAll();
   }
@@ -1554,6 +1621,12 @@ function initLoansManager() {
 
       try {
         await window.db.addLoan(payload);
+        await recordActivityLog(
+          'PINJAM_ALAT',
+          'Peminjaman Alat',
+          `Mencatat peminjaman ${qty} ${item.satuan} "${item.namaBarang}" oleh ${studentName} (${studentClass})`,
+          { itemName: item.namaBarang, itemCode: item.kodeBarang, itemQty: qty, itemUnit: item.satuan }
+        );
         showToast(`Peminjaman ${qty} ${item.satuan} "${item.namaBarang}" untuk ${studentName} berhasil dicatat!`, 'success');
         closeModal('modal-add-loan');
         refreshAll();
@@ -1584,6 +1657,12 @@ function initLoansManager() {
           petugasKembali: currentUser ? `${currentUser.name} (${currentUser.roleTitle})` : 'Toolman TEI'
         });
 
+        await recordActivityLog(
+          'KEMBALIKAN_ALAT',
+          'Peminjaman Alat',
+          `Memverifikasi pengembalian "${result.namaBarang}" dari ${result.namaSiswa} (Kondisi: ${condition})`,
+          { itemName: result.namaBarang, itemCode: result.kodeBarang }
+        );
         showToast(`Pengembalian alat "${result.namaBarang}" dari ${result.namaSiswa} berhasil dikonfirmasi!`, 'success');
         closeModal('modal-return-loan');
         refreshAll();
@@ -1922,6 +2001,111 @@ function initFilters() {
 
   const statusSelect = document.getElementById('filter-excel-status');
   if (statusSelect) statusSelect.addEventListener('change', renderInventoryTable);
+
+  const actSearch = document.getElementById('activity-search-input');
+  if (actSearch) actSearch.addEventListener('input', renderActivityLogsTable);
+
+  const actCat = document.getElementById('filter-activity-category');
+  if (actCat) actCat.addEventListener('change', renderActivityLogsTable);
+
+  const actRole = document.getElementById('filter-activity-role');
+  if (actRole) actRole.addEventListener('change', renderActivityLogsTable);
+}
+
+/* ===================================================
+   7B. LOG AKTIFITAS PENGGUNA (KHUSUS KAPRODI / KAJUR)
+   =================================================== */
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+async function recordActivityLog(action, category, description, extra = {}) {
+  if (!window.db || typeof window.db.addActivityLog !== 'function') return null;
+  const actor = extra.overrideUser || currentUser;
+  if (!actor) return null;
+
+  return window.db.addActivityLog({
+    action,
+    category,
+    description,
+    itemName: extra.itemName || '',
+    itemCode: extra.itemCode || '',
+    itemQty: extra.itemQty !== undefined ? extra.itemQty : null,
+    itemUnit: extra.itemUnit || '',
+    userId: actor.id || '',
+    userName: actor.name || 'Pengguna',
+    userEmail: actor.email || actor.username || '',
+    userRole: actor.role || 'guest',
+    userRoleTitle: actor.roleTitle || actor.role || 'Pengguna',
+    platform: extra.platform || 'Web',
+    tahunAjaran: extra.tahunAjaran || window.db.getActiveTahunAjaran()
+  });
+}
+
+function renderActivityLogsTable() {
+  const tbody = document.querySelector('#table-activity-logs tbody');
+  if (!tbody) return;
+  if (!currentUser || currentUser.role !== 'kajur') {
+    tbody.innerHTML = '';
+    return;
+  }
+
+  const logs = window.db.getActivityLogs('all') || [];
+  const search = (document.getElementById('activity-search-input')?.value || '').trim().toLowerCase();
+  const catFilter = document.getElementById('filter-activity-category')?.value || 'all';
+  const roleFilter = document.getElementById('filter-activity-role')?.value || 'all';
+
+  const filtered = logs.filter(log => {
+    const matchCat = catFilter === 'all' || log.category === catFilter;
+    const matchRole = roleFilter === 'all' || (log.userRole || '').toLowerCase() === roleFilter;
+    const haystack = `${log.userName || ''} ${log.userEmail || ''} ${log.userRoleTitle || ''} ${log.category || ''} ${log.action || ''} ${log.description || ''} ${log.itemName || ''} ${log.itemCode || ''}`.toLowerCase();
+    const matchSearch = !search || haystack.includes(search);
+    return matchCat && matchRole && matchSearch;
+  });
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center" style="padding: 28px; color: var(--text-dim);">Belum ada catatan log aktifitas yang sesuai filter.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtered.slice(0, 300).map(log => {
+    const dateObj = log.createdAt ? new Date(log.createdAt) : null;
+    const timeStr = dateObj && !isNaN(dateObj.getTime())
+      ? dateObj.toLocaleString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+      : '-';
+
+    let catBadgeClass = 'badge-status-used';
+    if (log.category === 'Penambahan Alat & Bahan') catBadgeClass = 'badge-condition-baik';
+    else if (log.category === 'Perubahan Data Barang') catBadgeClass = 'badge-condition-rusak_ringan';
+    else if (log.category === 'Peminjaman Alat') catBadgeClass = 'badge-loan-active';
+    else if (log.category === 'Usulan Barang') catBadgeClass = 'badge-condition-rusak_berat';
+
+    const platformLabel = escapeHtml(log.platform || 'Web');
+    const platformIcon = platformLabel === 'Android' ? 'ph-device-mobile' : 'ph-globe';
+
+    return `
+      <tr>
+        <td style="font-size: 0.8rem; color: var(--text-dim); white-space: nowrap;">${escapeHtml(timeStr)}</td>
+        <td>
+          <strong>${escapeHtml(log.userName || 'Sistem')}</strong><br>
+          <small style="color: var(--text-dim);">${escapeHtml(log.userRoleTitle || log.userRole || '-')}</small>
+        </td>
+        <td><span class="badge ${catBadgeClass}">${escapeHtml(log.category || 'Umum')}</span></td>
+        <td style="font-size: 0.85rem;">${escapeHtml(log.description || '-')}</td>
+        <td class="text-center">
+          <span class="badge badge-status-used" style="font-size: 0.72rem;">
+            <i class="ph-bold ${platformIcon}"></i> ${platformLabel}
+          </span>
+        </td>
+      </tr>
+    `;
+  }).join('');
 }
 
 /* ===================================================
