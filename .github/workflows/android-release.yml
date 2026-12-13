@@ -27,18 +27,14 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Gradle
+      - name: Setup Gradle 8.12
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-root: android
-
-      - name: Grant execute permission for gradlew
-        working-directory: android
-        run: chmod +x gradlew
+          gradle-version: '8.12'
 
       - name: Build Release APK
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon
+        run: gradle assembleRelease --no-daemon
 
       - name: Prepare APK artifact
         run: |
